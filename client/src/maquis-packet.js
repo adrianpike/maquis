@@ -16,6 +16,50 @@ var GcmMessage = new protobuf.Type("MaquisGCMMessage");
 GcmMessage.add(new protobuf.Field("ciphertext", 1, "bytes"));
 GcmMessage.add(new protobuf.Field("iv", 2, "bytes"));
 
+class MissingKeyError extends Error {
+  constructor(message = 'Encryption is enabled but no symmetric key is configured.') {
+    super(message);
+    this.name = 'MissingKeyError';
+  }
+}
+
+class InvalidKeyError extends Error {
+  constructor(message = 'The symmetric key is not a valid base64-encoded AES key.') {
+    super(message);
+    this.name = 'InvalidKeyError';
+  }
+}
+
+class DecryptError extends Error {
+  constructor(message = 'Received an encrypted message that could not be decrypted with the configured key.') {
+    super(message);
+    this.name = 'DecryptError';
+  }
+}
+
+async function importSymmetricKey(symmetricKey, usages) {
+  if (!symmetricKey) {
+    throw new MissingKeyError();
+  }
+
+  let bytes;
+  try {
+    let raw = atob(symmetricKey.trim());
+    bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) {
+      bytes[i] = raw.charCodeAt(i);
+    }
+  } catch(e) {
+    throw new InvalidKeyError();
+  }
+
+  try {
+    return await globalThis.crypto.subtle.importKey("raw", bytes, "AES-GCM", false, usages);
+  } catch(e) {
+    throw new InvalidKeyError();
+  }
+}
+
 class MaquisPacket {
   static async encode(message, options) {
     let versionAndType = 0x00;
@@ -27,24 +71,11 @@ class MaquisPacket {
     packetBuf[0] = versionAndType;
     packetBuf.set(protoBufArr, 1);
     
-    if (options.cryptoMode != 'none') {
-      let b64 = atob(options.symmetricKey);
-      const buf = new ArrayBuffer(b64.length);
-      const bufView = new Uint8Array(buf);
-      for (let i = 0, strLen = b64.length; i < strLen; i++) {
-        bufView[i] = b64.charCodeAt(i);
-      }  
-      
-      let key = await window.crypto.subtle.importKey(
-        "raw",
-        bufView,
-        "AES-GCM",
-        true,
-        ["encrypt"]
-      );
+    if (options.cryptoMode && options.cryptoMode != 'none') {
+      let key = await importSymmetricKey(options.symmetricKey, ["encrypt"]);
     
-      let iv = window.crypto.getRandomValues(new Uint8Array(12));
-      let value = await window.crypto.subtle.encrypt(
+      let iv = globalThis.crypto.getRandomValues(new Uint8Array(12));
+      let value = await globalThis.crypto.subtle.encrypt(
         { name: 'AES-GCM', iv: iv },
         key,
         packetBuf
@@ -80,43 +111,41 @@ class MaquisPacket {
   static async decode(packet, options) {
     let packetBuf = new Uint8Array(packet);
     if (packetBuf[0] == 0x00) {
-      return MaquisMessage.decode(packetBuf.slice(1));
+      let message = MaquisMessage.decode(packetBuf.slice(1));
+      message.encrypted = false;
+      return message;
     } else if (packetBuf[0] == 0x01) {
-      return AckProto.decode(packetBuf.slice(1));
+      let ack = AckProto.decode(packetBuf.slice(1));
+      ack.encrypted = false;
+      return ack;
     } else if (packetBuf[0] == 0x02) {
       // It's a wrapped symmetric crypto packet - the inner one can be either an ack or a message, so we'll decrypt & then re-decode
       var protobufPacket = GcmMessage.decode(packetBuf.slice(1));
 
-      let b64 = atob(options.symmetricKey);
-      const buf = new ArrayBuffer(b64.length);
-      const bufView = new Uint8Array(buf);
-      for (let i = 0, strLen = b64.length; i < strLen; i++) {
-        bufView[i] = b64.charCodeAt(i);
-      }
-      
-      let key = await window.crypto.subtle.importKey(
-        "raw",
-        bufView,
-        "AES-GCM",
-        true,
-        ["decrypt"]
-      );
+      let key = await importSymmetricKey(options.symmetricKey, ["decrypt"]);
 
+      let value;
       try {
-        let value = await window.crypto.subtle.decrypt(
+        value = await globalThis.crypto.subtle.decrypt(
           { name: 'AES-GCM', iv: protobufPacket.iv },
           key,
           protobufPacket.ciphertext
         );
-        return this.decode(value, options);
       } catch(e) {
-        throw new Error('Received encrypted message we cannot decrypt', e);
+        throw new DecryptError();
       }
+      let inner = await this.decode(value, options);
+      if (inner) { inner.encrypted = true; }
+      return inner;
     } else {
       console.error('Unknown message type: ', packetBuf[0]);
       // throw new Error('Unknown message type, ignoring', packetBuf[0]);
     }
   }
 }
+
+MaquisPacket.MissingKeyError = MissingKeyError;
+MaquisPacket.InvalidKeyError = InvalidKeyError;
+MaquisPacket.DecryptError = DecryptError;
 
 module.exports = MaquisPacket;

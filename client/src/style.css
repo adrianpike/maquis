@@ -2,3 +2,12 @@
   border-bottom: 2px solid #ccc;
   margin-bottom:10px;
 }
+
+#sendError, #channelStatus .connectionError {
+  color: var(--ion-color-danger, #c5000f);
+}
+
+#channelStatus .connectionError {
+  margin-left: 0.5em;
+  font-size: 0.85em;
+}

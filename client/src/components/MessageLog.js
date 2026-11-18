@@ -1,5 +1,5 @@
 import { IonButton, IonCard, IonCardContent, IonCardHeader, IonCardSubtitle, IonCardTitle, IonText, IonIcon } from '@ionic/react';
-import { arrowUpCircleOutline, arrowDownCircleOutline, checkmarkCircleOutline, helpCircleOutline } from 'ionicons/icons';
+import { arrowUpCircleOutline, arrowDownCircleOutline, checkmarkCircleOutline, helpCircleOutline, lockClosedOutline, lockOpenOutline } from 'ionicons/icons';
 
 import {h, render, Component, createRef} from 'preact';
 
@@ -44,6 +44,12 @@ class MessageLog extends Component {
             {msg.sid}
             <IonIcon icon={directionIcon}></IonIcon>
             <IonIcon icon={ackStatusIcon}></IonIcon>
+            <IonIcon
+              icon={msg.encrypted ? lockClosedOutline : lockOpenOutline}
+              color={msg.encrypted ? 'success' : 'medium'}
+              title={msg.encrypted ? 'Encrypted' : 'Not encrypted'}
+              aria-label={msg.encrypted ? 'Encrypted' : 'Not encrypted'}
+            ></IonIcon>
           </IonCardTitle>
 
           <IonCardSubtitle>
@@ -52,15 +58,17 @@ class MessageLog extends Component {
           </IonCardSubtitle>
         </IonCardHeader>
         <IonCardContent>
-          <IonText color="primary">
-            <h1>{msg.body}</h1>
-          </IonText>
+          {msg.error
+            ? <IonText color="danger"><p>{msg.error}</p></IonText>
+            : <IonText color="primary"><h1>{msg.body}</h1></IonText>
+          }
         </IonCardContent>
+        {!msg.error &&
         <IonButton
           onClick={() => {
             onRetransmit(msg.body)
           }}
-        >Retransmit</IonButton>
+        >Retransmit</IonButton>}
        </IonCard>
 
       }) }

@@ -1,36 +1,60 @@
-const ws = require('ws');
-
 class Websocket {
 
   constructor(config) {
     this.config = config;
+    this.connected = false;
   }
 
+  // `cb(err)` is called with no argument once the socket opens, and with an
+  // error string if it fails to open or later drops. It is called at most once
+  // per failure, so an error followed by the resulting close only reports once.
   connect(cb) {
+    let failed = false;
+    const fail = (message) => {
+      this.connected = false;
+      if (!failed) {
+        failed = true;
+        cb(message);
+      }
+    };
+
+    let socket;
     try {
-      this.socket = new WebSocket(`ws://${this.config.url}`);
-      this.socket.binaryType = 'arraybuffer';
-      this.socket.addEventListener('message', (evt) => {
-        if (typeof(this.onMessage) === 'function') {
-          this.onMessage(evt.data);
-        }
-      });
+      socket = new WebSocket(`ws://${this.config.url}`);
+      socket.binaryType = 'arraybuffer';
     } catch(e) {
-      cb('Unable to initialize websocket.');
+      fail('Unable to initialize websocket.');
       return;
     }
+    this.socket = socket;
 
-    this.socket.addEventListener('error', (err) => {
+    socket.addEventListener('message', (evt) => {
+      if (typeof(this.onMessage) === 'function') {
+        this.onMessage(evt.data);
+      }
+    });
+
+    socket.addEventListener('error', (err) => {
       console.log('Error connecting to websocket', err);
-      cb('Unable to connect.');
-      this.connected = false;
+      fail(this.connected ? 'Connection lost.' : 'Unable to connect.');
     });
 
-    this.socket.addEventListener('open', (evt) => {
-      cb();
+    socket.addEventListener('open', () => {
       this.connected = true;
+      cb();
     });
 
+    socket.addEventListener('close', () => {
+      fail('Connection closed.');
+    });
+  }
+
+  disconnect() {
+    this.connected = false;
+    if (this.socket) {
+      this.socket.close();
+      this.socket = null;
+    }
   }
 
   transmit(message) {

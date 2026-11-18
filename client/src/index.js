@@ -26,8 +26,7 @@ import {Sha256} from '@aws-crypto/sha256-js';
 
 const MaquisPacket = require('./maquis-packet.js');
 
-const Acoustic = require('./channels/acoustic.js');
-const Websocket = require('./channels/websocket.js');
+const ChannelManager = require('./lib/ChannelManager.js');
 
 import MessageComposer from './components/MessageComposer';
 import MessageLog from './components/MessageLog';
@@ -53,44 +52,49 @@ class MaquisBase extends Component {
   constructor() {
     super();
     
-    this.state = { // This is the default and initial state :)
-      config: DEFAULT_CONFIG,
-      messages: [],
-      configVisible: false,
-      connected: false
-    }
-    
     let persistentConfig;
     try {
       persistentConfig = JSON.parse(window.localStorage.getItem('config'));
     } catch(e) {
       persistentConfig = {};
     }
-    for (let key in persistentConfig) { this.state.config[key] = persistentConfig[key]; }
-    
-    this.applyConfig();
+
+    this.state = { // This is the default and initial state :)
+      config: Object.assign({}, DEFAULT_CONFIG, persistentConfig),
+      messages: [],
+      configVisible: false,
+      connected: false,
+      connectionError: null,
+      sendError: null
+    }
+
+    this.channels = new ChannelManager({
+      onMessage: this.onMessage.bind(this),
+      onStatus: ({ connected, error }) => {
+        this.setState({ connected: connected, connectionError: error });
+      }
+    });
   }
-  
-  applyConfig() {
-    switch(this.state.config['mode']) {
-      case 'Commbloc':
-      this.channel = new Websocket(this.state.config.modeConfig);;
-      break;
-      default:
-      this.channel = new Acoustic(this.state.config.modeConfig);
+
+  componentDidMount() {
+    this.channels.apply(this.state.config);
+  }
+
+  componentWillUnmount() {
+    this.channels.disconnect();
+  }
+
+  // Merge, persist and apply in one step, so the channel is always built from the
+  // config being saved rather than whatever this.state held before setState lands.
+  updateConfig(newConfig) {
+    const config = Object.assign({}, this.state.config, newConfig);
+    this.setState({ config: config, configVisible: false });
+    try {
+      window.localStorage.setItem('config', JSON.stringify(config));
+    } catch(e) {
+      console.error('Unable to persist config', e);
     }
-    
-    this.channel.onMessage = this.onMessage.bind(this);;
-    
-    if (this.state.config['mode'] === 'Websocket') {
-      this.channel.connect((err) => {
-        if (!err) {
-          this.setState({ connected: true });
-        } else {
-          // BUG: dont ignore this, tis silly
-        }
-      });
-    }
+    this.channels.apply(config);
   }
   
   async onMessage(rawPacket) {
@@ -109,7 +113,7 @@ class MaquisBase extends Component {
               ts: new Date().getTime(),
             }
             const encodedPacket = MaquisPacket.encodeAck(ackPacket);
-            this.channel.transmit(encodedPacket);
+            this.channels.transmit(encodedPacket);
           });
         }
         
@@ -130,6 +134,14 @@ class MaquisBase extends Component {
       }
     } catch(e) {
       console.error(e);
+      if (e instanceof MaquisPacket.MissingKeyError || e instanceof MaquisPacket.InvalidKeyError || e instanceof MaquisPacket.DecryptError) {
+        this.setState({ messages: this.state.messages.concat([{
+          direction: 'incoming',
+          encrypted: true,
+          error: e.message,
+          receivedAt: new Date().getTime()
+        }]) });
+      }
     }
   }
   
@@ -142,11 +154,19 @@ class MaquisBase extends Component {
       requestAck: this.state.config.requestAck,
       type: 'message' // can also be [ack,coords]
     }
-    const encodedPacket = await MaquisPacket.encode(packet, {symmetricKey: this.state.config.symmetricKey, cryptoMode: this.state.config.cryptoMode });
-
-    this.channel.transmit(encodedPacket);
+    let encodedPacket;
+    try {
+      encodedPacket = await MaquisPacket.encode(packet, {symmetricKey: this.state.config.symmetricKey, cryptoMode: this.state.config.cryptoMode });
+      this.channels.transmit(encodedPacket);
+    } catch(e) {
+      console.error(e);
+      this.setState({ sendError: 'Message not sent: ' + e.message });
+      return;
+    }
+    this.setState({ sendError: null });
     
     let message = Object.assign({}, packet);
+    message.encrypted = encodedPacket[0] === 0x02;
     message.acked = false;
     message.direction = 'outgoing'; // Don't like this
     let hash = new Sha256();
@@ -171,9 +191,12 @@ class MaquisBase extends Component {
             }} fill="">
             <IonIcon slot="icon-only" icon={cog}></IonIcon>
           </IonButton>
-          <ChannelStatus channel={this.channel} connected={this.state.connected} onConnect={() => {
-            this.setState({ connected: true }); 
-          }} />
+          <ChannelStatus
+            connected={this.state.connected}
+            error={this.state.connectionError}
+            onConnect={() => this.channels.connect()}
+            onDisconnect={() => this.channels.disconnect()}
+          />
           </ion-buttons>
         </ion-toolbar>
       </ion-header>
@@ -181,12 +204,11 @@ class MaquisBase extends Component {
       <div id="maquis">
       {this.state.configVisible &&
         <MaquisConfig config={this.state.config} onSubmit={(newConfig) => {
-          this.setState({config: Object.assign({}, this.state.config, newConfig), configVisible: false});
-          window.localStorage.setItem('config', JSON.stringify(newConfig));
-          
-          // TODO: clean up dirty channels if they changed
-          this.applyConfig();
+          this.updateConfig(newConfig);
         }} />}
+        {this.state.sendError &&
+          <div id="sendError">{this.state.sendError}</div>
+        }
         {this.state.connected ?
           <MessageComposer onSubmit={(body) => {
             this.sendMessage(body);

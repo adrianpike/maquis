@@ -34,10 +34,11 @@ class Acoustic {
       this.audioContext = new AudioContext();
 
       try {
-        this.audioConnection = new WebJack.Connection(this.profile);
+        // Hand WebJack our AudioContext so disconnect() can close it; WebJack has no stop API.
+        this.audioConnection = new WebJack.Connection(Object.assign({}, this.profile, { audioCtx: this.audioContext }));
         window.ac = this.audioConnection;
         this.audioConnection.listen((data) => {
-          if (typeof(this.onMessage) === 'function') {
+          if (this.connected && typeof(this.onMessage) === 'function') {
             this.onMessage(data);
           }
         });
@@ -49,6 +50,15 @@ class Acoustic {
       }
     } else {
       cb("No Audio devices available.");
+    }
+  }
+
+  disconnect() {
+    this.connected = false;
+    this.audioConnection = null;
+    if (this.audioContext) {
+      this.audioContext.close();
+      this.audioContext = null;
     }
   }
 
