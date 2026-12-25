@@ -10,7 +10,9 @@ class Websocket {
   // per failure, so an error followed by the resulting close only reports once.
   connect(cb) {
     let failed = false;
+    const current = () => socket && socket === this.socket;
     const fail = (message) => {
+      if (!current()) { return; } // events from a socket we've already disconnected
       this.connected = false;
       if (!failed) {
         failed = true;
@@ -23,13 +25,13 @@ class Websocket {
       socket = new WebSocket(`ws://${this.config.url}`);
       socket.binaryType = 'arraybuffer';
     } catch(e) {
-      fail('Unable to initialize websocket.');
+      cb('Unable to initialize websocket.');
       return;
     }
     this.socket = socket;
 
     socket.addEventListener('message', (evt) => {
-      if (typeof(this.onMessage) === 'function') {
+      if (current() && typeof(this.onMessage) === 'function') {
         this.onMessage(evt.data);
       }
     });
@@ -40,6 +42,7 @@ class Websocket {
     });
 
     socket.addEventListener('open', () => {
+      if (!current()) { return; }
       this.connected = true;
       cb();
     });

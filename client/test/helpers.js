@@ -22,12 +22,12 @@ function fakeChannelClass() {
       this.disconnected = false;
       instances.push(this);
     }
-    connect(cb) { this.connectCallbacks.push(cb); }
+    connect(cb) { this.disconnected = false; this.connectCallbacks.push(cb); }
     disconnect() { this.disconnected = true; }
     transmit(packet) { this.transmitted.push(packet); }
     // Simulate the transport reporting a connection result.
     finishConnect(err) { this.connectCallbacks[this.connectCallbacks.length - 1](err); }
-    receive(data) { if (typeof this.onMessage === 'function') this.onMessage(data); }
+    receive(data) { if (!this.disconnected && typeof this.onMessage === 'function') this.onMessage(data); }
   }
   FakeChannel.instances = instances;
   return FakeChannel;
