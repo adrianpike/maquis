@@ -1,18 +1,9 @@
-// Target behavior for the Acoustic channel once it is ported from WebJack to webmodem
-// (github.com/adrianpike/webmodem, see its docs/API.md "Using webmodem as a maquis channel").
-//
-// These run against a fake webmodem that implements the documented API. Until
-// channels/acoustic.js is ported they're skipped; run them with
-//   MAQUIS_ACOUSTIC_PORTED=1 npm test
-// while porting, and delete the skip once they pass. (Node 18's `todo` would fail the run.)
+// The Acoustic channel, run against a fake webmodem that implements the documented API
+// (github.com/adrianpike/webmodem, docs/API.md, "Using webmodem as a maquis channel").
 const test = require('node:test');
 const assert = require('node:assert');
 const Acoustic = require('../src/channels/acoustic.js');
 const { runChannelContract, settle } = require('./channel-contract');
-
-const PENDING = process.env.MAQUIS_ACOUSTIC_PORTED === '1'
-  ? {}
-  : { skip: 'Acoustic still uses WebJack; set MAQUIS_ACOUSTIC_PORTED=1 to run' };
 
 class FakeWebmodemError extends Error {
   constructor(code, message) { super(message || code); this.code = code; }
@@ -70,9 +61,9 @@ runChannelContract('Acoustic (webmodem)', () => {
     transmitted: () => FakeWebmodem.instances.flatMap((m) => m.sent),
     closed: () => FakeWebmodem.instances.every((m) => m.startCalls === 0 || m.stopCalls > 0),
   };
-}, PENDING);
+});
 
-test('passes callsign and framing from modeConfig to webmodem', PENDING, async () => {
+test('passes callsign and framing from modeConfig to webmodem', async () => {
   const channel = makeAcoustic({ callsign: 'N0CALL-7', framing: 'hdlc' });
   channel.connect(() => {});
   await settle();
@@ -80,14 +71,14 @@ test('passes callsign and framing from modeConfig to webmodem', PENDING, async (
   assert.strictEqual(modem().options.ax25.source, 'N0CALL-7');
 });
 
-test('defaults to AX.25 framing', PENDING, async () => {
+test('defaults to AX.25 framing', async () => {
   const channel = makeAcoustic({ callsign: 'N0CALL' });
   channel.connect(() => {});
   await settle();
   assert.strictEqual(modem().options.framing, 'ax25');
 });
 
-test('an invalid callsign is reported through connect(cb), never thrown', PENDING, async () => {
+test('an invalid callsign is reported through connect(cb), never thrown', async () => {
   const calls = [];
   let channel;
   assert.doesNotThrow(() => { channel = makeAcoustic({ callsign: 'Spartacus-x7Qa', framing: 'ax25' }); });
@@ -97,14 +88,14 @@ test('an invalid callsign is reported through connect(cb), never thrown', PENDIN
   assert.match(calls[0], /callsign/i);
 });
 
-test('transmit errors are logged, not thrown', PENDING, async () => {
+test('transmit errors are logged, not thrown', async () => {
   const channel = makeAcoustic();
   // Not connected: webmodem.send rejects with NOT_STARTED.
   assert.doesNotThrow(() => channel.transmit(Uint8Array.of(0, 1, 2)));
   await settle();
 });
 
-test('the AudioContext is only created on connect (user gesture)', PENDING, () => {
+test('the AudioContext is only created on connect (user gesture)', () => {
   makeAcoustic();
   assert.ok(FakeWebmodem.instances.every((m) => m.startCalls === 0));
 });

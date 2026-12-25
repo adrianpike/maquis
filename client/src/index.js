@@ -37,7 +37,8 @@ import MaquisConfig from './components/MaquisConfig';
 const DEFAULT_CONFIG = {
   mode: 'Acoustic',
   modeConfig: {
-    baud: 300, // 300, 1200, 1200 w/AX.25 framing [ future wish :) ]
+    callsign: '', // For Acoustic; required for AX.25
+    framing: 'ax25', // For Acoustic: { ax25, hdlc }
     retransmit: 1,
     url: document.location.hostname // For websocket, need to split out default configs
   },

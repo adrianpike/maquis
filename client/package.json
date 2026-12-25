@@ -29,6 +29,6 @@
     "preact": "^10.5.7",
     "protobufjs": "^6.10.2",
     "style-loader": "^2.0.0",
-    "webjack": "^0.1.6"
+    "webmodem": "github:adrianpike/webmodem#2a001e75a740970cbea2adba71c5bcc8b37ee1dd"
   }
 }

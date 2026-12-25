@@ -12,7 +12,7 @@ channel runs it:
 |---|---|---|
 | Websocket (Commbloc mode) | `test/websocket.test.js` | passing |
 | `FakeChannel` (stand-in used by the `ChannelManager` tests) | `test/fake-channel.test.js` | passing |
-| Acoustic (webmodem) | `test/acoustic.test.js` | pending the port from WebJack. Run with `MAQUIS_ACOUSTIC_PORTED=1 npm test` |
+| Acoustic (webmodem) | `test/acoustic.test.js` | passing |
 
 ## Interface
 
@@ -87,10 +87,13 @@ Called once per received packet with exactly the bytes that were transmitted, as
 
 ## Acoustic channel and webmodem
 
-The Acoustic channel currently uses WebJack: 300 baud, 1200/2400 Hz, raw bytes, no framing,
-which Direwolf can't decode reliably. It's being replaced by
-[webmodem](https://github.com/adrianpike/webmodem), which speaks standard 1200-baud AX.25
-(Bell 202), so commbloc's Direwolf/TNC links can carry maquis traffic directly.
+The Acoustic channel uses [webmodem](https://github.com/adrianpike/webmodem), which speaks
+standard 1200-baud AX.25 (Bell 202), so commbloc's Direwolf/TNC links can carry maquis
+traffic directly.
+
+Its receiver runs in an AudioWorklet that loads its own modules, so the build puts a
+`webmodem/` directory next to `main.js`. Deploy both. Browsers only allow microphone access
+and AudioWorklets on HTTPS or localhost.
 
 Webmodem's API contract and the adapter mapping are in webmodem's `docs/API.md`, under
 "Using webmodem as a maquis channel". In short:
@@ -103,7 +106,7 @@ Webmodem's API contract and the adapter mapping are in webmodem's `docs/API.md`,
 | `transmit(bytes)` | `send(bytes)`, errors logged |
 | `onMessage` | from `onPacket(payload)` |
 
-New Acoustic settings (the settings screen doesn't have them yet):
+Acoustic settings:
 
 | `modeConfig` key | Default | Meaning |
 |---|---|---|

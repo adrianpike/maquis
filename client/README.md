@@ -2,7 +2,7 @@ maquis
 ===
 
 This is a Javascript app for broadcasting and receiving encrypted messages,
-either through https://github.com/publiclab/webjack, through a Websocket
+either through https://github.com/adrianpike/webmodem, through a Websocket
 connection, or through BTLE serial.
 
 *WARNING*: It can be unlawful, depending on your local jurisdiction, to transmit
@@ -32,5 +32,5 @@ To Do;
  [ ] Clear messages
  [ ] Hard wipe
  [ ] Automated testing & deployment.
- [ ] Rewrite Acoustic mode to speak correct AX.25 / Bell 202 or Bell 103 for lower quality links
+ [x] Rewrite Acoustic mode to speak correct AX.25 / Bell 202 or Bell 103 for lower quality links
  [ ] Diffie-Hellman for asymmetric crypto
